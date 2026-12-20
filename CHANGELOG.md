@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.5] - 2026-12-20
+
+### Patch Changes
+
+- [#131](https://github.com/sbroenne/mcp-server-powerpoint/pull/131) [`6d05ce6`](https://github.com/sbroenne/mcp-server-powerpoint/commit/6d05ce65d9b655755f3aacad07610ebca79fba4f) Thanks [@sbroenne](https://github.com/sbroenne)! - Keep the PowerPoint MCP server from accumulating threads and handles during long idle sessions on Windows. The server still exits when its client disconnects.
+
 ## [0.3.4] - 2026-10-24
 
 ### Patch Changes
