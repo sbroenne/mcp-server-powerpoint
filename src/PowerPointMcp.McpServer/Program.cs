@@ -1,5 +1,4 @@
 using System.IO.Pipelines;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -185,7 +184,8 @@ public class Program
         }
         else
         {
-            // Production mode: stdio transport (stdout = JSON-RPC channel).
+            // The SDK's stdin reader detects EOF when the client disconnects. A separate
+            // synchronous pipe probe can block behind that read and pile up idle workers.
             mcpBuilder.WithStdioServerTransport();
         }
 
@@ -196,10 +196,6 @@ public class Program
         var service = host.Services.GetRequiredService<PowerPointMcpService>();
 
         var runToken = testShutdownCts?.Token ?? CancellationToken.None;
-
-        var stdinMonitor = testInputPipe == null
-            ? StdinPipeMonitor.Start(host.Services.GetRequiredService<IHostApplicationLifetime>())
-            : null;
 
         try
         {
@@ -213,8 +209,6 @@ public class Program
         }
         finally
         {
-            stdinMonitor?.Dispose();
-
             // Backstop: release automation even if the hosted service did not run.
             // Dispose is idempotent, so double-disposal on normal shutdown is safe.
             service.Dispose();
@@ -280,67 +274,5 @@ internal sealed class PresentationSessionShutdownService(PowerPointMcpService se
     {
         service.Dispose();
         return Task.CompletedTask;
-    }
-}
-
-/// <summary>
-/// Monitors the stdin pipe to detect when the parent MCP client process exits.
-/// </summary>
-/// <remarks>
-/// MCP stdio transport keeps the server alive via stdin/stdout pipes. A clean parent exit closes
-/// the pipe and the SDK shuts the host down. But if the parent is killed (Task Manager, SIGKILL),
-/// the SDK may not notice. This monitor polls the stdin handle to detect the broken pipe and
-/// trigger graceful shutdown, ensuring COM handles are released and PowerPoint is not orphaned.
-/// Only activates when stdin is a named pipe (the normal stdio MCP transport case); terminal,
-/// debugger, and file-redirection launches are left to their own shutdown mechanisms.
-/// </remarks>
-internal static class StdinPipeMonitor
-{
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool PeekNamedPipe(
-        IntPtr hNamedPipe, IntPtr lpBuffer, uint nBufferSize,
-        IntPtr lpBytesRead, out uint lpTotalBytesAvail,
-        out uint lpBytesLeftThisMessage);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr GetStdHandle(int nStdHandle);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetFileType(IntPtr hFile);
-
-    private const int StdInputHandle = -10;
-    private const uint FileTypePipe = 0x0003;
-    internal const int ErrorBrokenPipe = 109;   // ERROR_BROKEN_PIPE
-    internal const int ErrorNoData = 232;       // ERROR_NO_DATA (write end closed)
-
-    /// <summary>
-    /// Starts the stdin pipe monitor, or returns <see langword="null"/> when stdin is not a pipe
-    /// (terminal, debugger, file redirection) — those cases don't need broken-pipe detection.
-    /// </summary>
-    public static Timer? Start(IHostApplicationLifetime lifetime)
-    {
-        var handle = GetStdHandle(StdInputHandle);
-        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
-            return null;
-
-        if (GetFileType(handle) != FileTypePipe)
-            return null;
-
-        return StartCore(lifetime, handle);
-    }
-
-    internal static Timer StartCore(IHostApplicationLifetime lifetime, IntPtr pipeHandle,
-        TimeSpan? pollInterval = null)
-    {
-        var interval = pollInterval ?? TimeSpan.FromSeconds(5);
-        return new Timer(_ =>
-        {
-            if (!PeekNamedPipe(pipeHandle, IntPtr.Zero, 0, IntPtr.Zero, out uint _, out uint _))
-            {
-                var error = Marshal.GetLastWin32Error();
-                if (error is ErrorBrokenPipe or ErrorNoData)
-                    lifetime.StopApplication();
-            }
-        }, null, interval, interval);
     }
 }
