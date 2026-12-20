@@ -18,7 +18,7 @@
     <!-- Skill-manifest MSBuild task (PowerPointMcp.Build.Tasks): renders skills/powerpoint-cli/SKILL.md
          from the generator's JSON manifest via a Scriban template -->
     <PackageVersion Include="Scriban" Version="7.5.1" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.13" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="System.Drawing.Common" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Build.Framework" Version="18.11.0" />
     <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.11.0" />
@@ -37,6 +37,7 @@
     <PackageVersion Include="MessagePack" Version="3.1.12" />
     <PackageVersion Include="MessagePack.Annotations" Version="3.1.12" />
     <!-- Pin vulnerable transitive dependencies used by PowerShell/other SDK packages to patched releases. -->
+    <PackageVersion Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.13" />
     <!-- Test dependencies -->
